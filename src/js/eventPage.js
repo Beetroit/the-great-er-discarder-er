@@ -1003,6 +1003,25 @@ function messageRequestListener(request, sender, sendResponse) {
     undoTemporarilyWhitelistHighlightedTab();
     break;
 
+  case 'rescueTabs':
+    log('rescueTabs');
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach((tab) => {
+        const urlStr = tab.url || tab.pendingUrl || '';
+        if (urlStr.startsWith('chrome-extension://') &&
+            urlStr.indexOf(chrome.runtime.id) === -1 &&
+            urlStr.match(/\/(suspend(ed)?|park).html/i)) {
+
+          const url = new URL(urlStr);
+          url.host = chrome.runtime.id;
+          url.pathname = '/html/suspended.html';
+          chrome.tabs.update(tab.id, { url: url.href });
+        }
+      });
+      sendResponse();
+    });
+    break;
+
   case 'whitelist':
     whitelistHighlightedTab();
     break;

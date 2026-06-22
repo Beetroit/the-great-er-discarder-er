@@ -160,6 +160,21 @@ chrome.runtime.onMessage.addListener(messageRequestListener);
 chrome.commands.onCommand.addListener(commandListener);
 chrome.contextMenus.onClicked.addListener(contextMenuListener);
 
+if (chrome.tabGroups) {
+  chrome.tabGroups.onUpdated.addListener(async (group) => {
+    storage.getOptions((options) => {
+      if (options[storage.SUSPEND_ON_COLLAPSE] && group.collapsed) {
+        chrome.tabs.query({ groupId: group.id }, (tabs) => {
+          tabs.forEach((tab) => {
+            if (!tab.active) {
+              discardOrSuspendTab(tab, 'suspend');
+            }
+          });
+        });
+      }
+    });
+  });
+}
 
 chrome.tabs.onActivated.addListener(async function (activeInfo) {
   // log('tabs.onActivated', activeInfo);
@@ -248,7 +263,9 @@ function isSpecialTab(tab) {
       url.startsWith('edge:') ||
       url.startsWith('extension:') ||
       url.startsWith('file:') ||
-      url.indexOf('chrome.google.com/webstore') >= 0
+      url.indexOf('chrome.google.com/webstore') >= 0 ||
+      url.indexOf('chromewebstore.google.com') >= 0 ||
+      url.indexOf('microsoftedge.microsoft.com/addons') >= 0
   );
 }
 
@@ -491,7 +508,11 @@ function getSuspendURL() {
 function isSuspended(tab) {
   const url = getTabUrl(tab);
   // log('isSuspended', url)
-  return Boolean(url.match(new RegExp(getSuspendURL(), 'i')));
+  // Match our own suspended page, or any other common suspension extension formats
+  return Boolean(
+    url.match(new RegExp(getSuspendURL(), 'i')) ||
+    (url.startsWith('chrome-extension://') && url.match(/\/(suspend(ed)?|park).html/i))
+  );
 }
 
 /**

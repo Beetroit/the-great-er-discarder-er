@@ -44,6 +44,7 @@
       'ahkbmjhfoplmfkpncgoedjgkajkehcgo'  : 'The Great Suspender (notrack)',
       'fiabciakcmgepblmdkmemdbbkilneeeh'  : 'Tab Suspender',
       'bbomjaikkcabgmfaomdichgcodnaeecf'  : 'Tiny Suspender',
+      'plpkmjcnhhnpkblimgenmdhghfgghdpp'  : 'The Great-er Tab Discarder (Store version)',
     }
     knownExtensions[chrome.runtime.id]    = 'The Great-<span class="italic">er</span> Tab Discarder ( this extension! )';
 

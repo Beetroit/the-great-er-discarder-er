@@ -154,7 +154,111 @@ import  { log, warn } from  './log.js';
   }
 
 
+  async function saveSnapshot() {
+    const tabs = await chrome.tabs.query({});
+    const groups = await chrome.tabGroups?.query({}) ?? [];
+    const snapshot = {
+      timestamp: new Date().toISOString(),
+      tabs: tabs.map(t => ({
+        url: t.url || t.pendingUrl,
+        pinned: t.pinned,
+        active: t.active,
+        groupId: t.groupId,
+        windowId: t.windowId
+      })),
+      groups: groups.map(g => ({
+        id: g.id,
+        title: g.title,
+        color: g.color,
+        collapsed: g.collapsed
+      }))
+    };
+
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tgd-snapshot-${new Date().getTime()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function restoreSnapshot(snapshot) {
+    if (!snapshot || !snapshot.tabs) return;
+
+    // We restore tabs window by window
+    const windowMap = new Map();
+    const groupMap = new Map();
+
+    for (const tabData of snapshot.tabs) {
+      if (!windowMap.has(tabData.windowId)) {
+        const win = await chrome.windows.create({ focused: false });
+        windowMap.set(tabData.windowId, win.id);
+      }
+      const newWinId = windowMap.get(tabData.windowId);
+      const newTab = await chrome.tabs.create({
+        windowId: newWinId,
+        url: tabData.url,
+        pinned: tabData.pinned,
+        active: false
+      });
+
+      if (tabData.groupId > 0) {
+        if (!groupMap.has(tabData.groupId)) {
+          groupMap.set(tabData.groupId, []);
+        }
+        groupMap.get(tabData.groupId).push(newTab.id);
+      }
+    }
+
+    // Restore groups
+    for (const [oldGroupId, tabIds] of groupMap.entries()) {
+      const newGroupId = await chrome.tabs.group({ tabIds });
+      const groupData = snapshot.groups.find(g => g.id === oldGroupId);
+      if (groupData) {
+        await chrome.tabGroups.update(newGroupId, {
+          title: groupData.title,
+          color: groupData.color,
+          collapsed: groupData.collapsed
+        });
+      }
+    }
+
+    generateTable();
+  }
+
   window.onload = function () {
+
+    const saveEl = document.getElementById('saveSnapshot');
+    if (saveEl) {
+      saveEl.onclick = () => {
+        saveSnapshot();
+        return false;
+      };
+    }
+
+    const restoreEl = document.getElementById('restoreSnapshot');
+    const fileInput = document.getElementById('snapshotFile');
+    if (restoreEl && fileInput instanceof HTMLInputElement) {
+      restoreEl.onclick = () => {
+        fileInput.click();
+        return false;
+      };
+      fileInput.onchange = (e) => {
+        if (fileInput.files && fileInput.files[0]) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            try {
+              const snapshot = JSON.parse(event.target?.result);
+              restoreSnapshot(snapshot);
+            } catch (err) {
+              warn('Failed to parse snapshot', err);
+            }
+          };
+          reader.readAsText(fileInput.files[0]);
+        }
+      };
+    }
 
     const refreshEl = document.getElementById('refreshProfiler');
     if (refreshEl) {

@@ -231,8 +231,15 @@ function isDiscarded(tab) {
 /**
  * @param {chrome.tabs.Tab}     tab
  */
+function getTabUrl(tab) {
+  return tab.url || tab.pendingUrl || '';
+}
+
+/**
+ * @param {chrome.tabs.Tab}     tab
+ */
 function isSpecialTab(tab) {
-  const url = tab.url ?? '';
+  const url = getTabUrl(tab);
 
   return (
       url.startsWith('chrome-devtools:') ||
@@ -282,10 +289,11 @@ function openTab(name) {
  * @param {chrome.tabs.Tab}     tab
  */
 async function isExcluded(tab, options, tempWhitelist = null) {
-  // log('isExcluded', tab.url)
+  const url = getTabUrl(tab);
+  // log('isExcluded', url)
 
   //check whitelist
-  if (checkWhiteList(tab.url, options[storage.WHITELIST])) {
+  if (checkWhiteList(url, options[storage.WHITELIST])) {
     return true;
   }
   else if (await checkTemporaryWhiteList(tab.id, tempWhitelist)) {
@@ -481,8 +489,9 @@ function getSuspendURL() {
  * @param {chrome.tabs.Tab}     tab
  */
 function isSuspended(tab) {
-  // log('isSuspended', tab.url)
-  return Boolean(tab.url?.match(new RegExp(getSuspendURL(), 'i')));
+  const url = getTabUrl(tab);
+  // log('isSuspended', url)
+  return Boolean(url.match(new RegExp(getSuspendURL(), 'i')));
 }
 
 /**
@@ -497,7 +506,14 @@ function discardOrSuspendTab(tab, fSuspend = null) {
   if (fSuspend) {
     // make sure tab is not special
     if (isSpecialTab(tab)) { return; }
-    chrome.tabs.update(tab.id, { url: `${getSuspendURL()}#ttl=${tab.title}&uri=${tab.url}` });
+
+    const url = getTabUrl(tab);
+    if (!url) {
+      warn('discardOrSuspendTab: Aborting suspend because URL is empty', tab);
+      return;
+    }
+
+    chrome.tabs.update(tab.id, { url: `${getSuspendURL()}#ttl=${tab.title}&uri=${url}` });
   }
   else {
     // make sure tab already discarded
@@ -513,10 +529,11 @@ function discardOrSuspendTab(tab, fSuspend = null) {
 function whitelistHighlightedTab() {
   chrome.tabs.query({active: true, currentWindow: true}, function (tabs) {
     // log('whitelistHighlightedTab');
-    if (tabs.length > 0 && tabs[0].url) {
+    const tabUrl = tabs.length > 0 ? getTabUrl(tabs[0]) : '';
+    if (tabUrl) {
 
       // Instead of manually parsing, let's use URL()
-      const url = new URL(tabs[0].url);
+      const url = new URL(tabUrl);
       log('whitelistHighlightedTab', url.host);
 
       addToWhitelist(url.host, function () {
@@ -648,11 +665,11 @@ async function scanAllTabsAtStartup() {
         // log("scanAllTabsAtStartup favicon", tab.favIconUrl);
         if (!tab.active) {
           if (isSuspended(tab)) {
-            // log("scanAllTabsAtStartup queue to reload", tab.favIconUrl, tab.url);
+            // log("scanAllTabsAtStartup queue to reload", tab.favIconUrl, getTabUrl(tab));
             queue.push(tab);
           }
           else if (options[storage.DISCARD_STARTUP]) {
-            // log("scanAllTabsAtStartup discard", tab.url);
+            // log("scanAllTabsAtStartup discard", getTabUrl(tab));
             requestTabDiscard(tab, 'eligible', options, tempWhitelist);
           }
         }
@@ -784,7 +801,7 @@ function requestTabInfo(tab, callback) {
 
     info.windowId = tab.windowId;
     info.tabId    = tab.id  ?? 0;
-    info.tabUrl   = tab.url ?? '';
+    info.tabUrl   = getTabUrl(tab);
     info.groupId  = tab.groupId;
     info.pinned   = tab.pinned;
 
@@ -846,8 +863,10 @@ function processActiveTabStatus(tab, callback) {
 
   storage.getOptions(async function (options) {
 
+    const url = getTabUrl(tab);
+
     //check whitelist
-    if (checkWhiteList(tab.url, options[storage.WHITELIST])) {
+    if (checkWhiteList(url, options[storage.WHITELIST])) {
       status = 'whitelisted';
 
     //check temporary whitelist

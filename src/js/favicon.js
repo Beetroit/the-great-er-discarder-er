@@ -1,5 +1,6 @@
 // @ts-check
 
+import  { tabStates } from './tabStates.js';
 import  { log, warn } from  './log.js';
 
 export const favicon = (function () {
@@ -22,13 +23,21 @@ export const favicon = (function () {
    * @param {string}  destID
    * @param {'dim'}   modify
    */
-  function loadImage(target, sourceID, destID, modify) {
+  async function loadImage(target, sourceID, destID, modify) {
     const url         = getURL(target);
     const sourceImg   = document.getElementById(sourceID);
     const destIcon    = document.getElementById(destID);
     let   done        = false;
     if (!(sourceImg instanceof HTMLImageElement)) return;
     if (!(destIcon  instanceof HTMLLinkElement)) return;
+
+    // Try to load from IndexedDB first
+    const cached = await tabStates.getFavicon(target);
+    if (cached && cached.dataUrl) {
+      log('loadImage: loaded from cache', target);
+      destIcon.href = cached.dataUrl;
+      // We still let the sourceImg load in the background to refresh the cache if needed
+    }
 
     sourceImg.onload  = () => {
       if (done) return;
@@ -45,8 +54,12 @@ export const favicon = (function () {
       ctx.drawImage(sourceImg, 0, 0, sourceImg.naturalWidth, sourceImg.naturalHeight);
       // canvas.style.margin = '0 16px';
       // sourceImg.parentNode?.appendChild(canvas);
-      log('loadImage', canvas.toDataURL());
-      destIcon.href   = canvas.toDataURL();
+      const dataUrl = canvas.toDataURL();
+      log('loadImage', dataUrl);
+      destIcon.href   = dataUrl;
+
+      // Save to IndexedDB
+      tabStates.setFavicon(target, dataUrl);
     }
     sourceImg.src   = url;
   }

@@ -118,6 +118,24 @@ You can also specify regular expressions by enclosing the text in forward slashe
       </h2>
       <textarea id="whitelist" class="option" rows="10" cols="50"></textarea>
 
+      <h2>
+        Tab Group Rules
+        <i class="icon-help fa fa-question-circle" title="
+Add the name of each Tab Group you want to whitelist on a new line.
+Optionally, specify a custom discard time in minutes after the name, separated by a colon. For example:
+
+Research:120
+Shopping:10
+Reading
+
+In this example:
+- Tabs in the 'Research' group will be discarded after 2 hours.
+- Tabs in the 'Shopping' group will be discarded after 10 minutes.
+- Tabs in the 'Reading' group will be whitelisted (never discarded).
+"></i>
+      </h2>
+      <textarea id="groupRules" class="option" rows="10" cols="50"></textarea>
+
       <h2>Other</h2>
       <div class="formRow">
         <input type="checkbox" id="addContextMenu" class="option" />

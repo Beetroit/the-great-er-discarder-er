@@ -217,6 +217,9 @@
         });
 
         setTimeout(() => {
+
+          setInnerHTML('totalMemory', `${options.totalMemorySaved > 1024 ? (options.totalMemorySaved / 1024).toFixed(1) + ' GB' : options.totalMemorySaved + ' MB'}`);
+
           chrome.runtime.sendMessage({ action: 'requestDiscardStats' }, function (stats) {
             // console.log('requestDiscardStats', stats);
             const out = [];

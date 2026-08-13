@@ -10,13 +10,16 @@ export const tabStates = (function () {
   var self = {
 
     DB_SERVER: 'tgd',
-    DB_VERSION: '1',
+    DB_VERSION: '2',
     TAB_STATES: 'tabStates',
+    FAVICONS: 'favicons',
 
     // getTabState: getTabState,
     // setTabState: setTabState,
     // removeTabState: removeTabState,
-    clearTabStates: clearTabStates
+    clearTabStates: clearTabStates,
+    getFavicon: getFavicon,
+    setFavicon: setFavicon
 
   };
 
@@ -105,6 +108,23 @@ export const tabStates = (function () {
       });
   }
 
+  function getFavicon(url) {
+    return getDb()
+      .then(server => server.get(self.FAVICONS, url))
+      .catch(e => {
+        console.error(e);
+        return null;
+      });
+  }
+
+  function setFavicon(url, dataUrl) {
+    return getDb()
+      .then(server => server.update(self.FAVICONS, { url, dataUrl }))
+      .catch(e => {
+        console.error(e);
+      });
+  }
+
   // PRIVATE FUNCTIONS
 
   function getSchema () {
@@ -115,6 +135,11 @@ export const tabStates = (function () {
         },
         indexes: {
           id: {}
+        }
+      },
+      [self.FAVICONS]: {
+        key: {
+          keyPath: 'url'
         }
       }
     };

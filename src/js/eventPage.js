@@ -160,6 +160,21 @@ chrome.runtime.onMessage.addListener(messageRequestListener);
 chrome.commands.onCommand.addListener(commandListener);
 chrome.contextMenus.onClicked.addListener(contextMenuListener);
 
+if (chrome.tabGroups) {
+  chrome.tabGroups.onUpdated.addListener(async (group) => {
+    storage.getOptions((options) => {
+      if (options[storage.SUSPEND_ON_COLLAPSE] && group.collapsed) {
+        chrome.tabs.query({ groupId: group.id }, (tabs) => {
+          tabs.forEach((tab) => {
+            if (!tab.active) {
+              discardOrSuspendTab(tab, 'suspend');
+            }
+          });
+        });
+      }
+    });
+  });
+}
 
 chrome.tabs.onActivated.addListener(async function (activeInfo) {
   // log('tabs.onActivated', activeInfo);
@@ -248,7 +263,9 @@ function isSpecialTab(tab) {
       url.startsWith('edge:') ||
       url.startsWith('extension:') ||
       url.startsWith('file:') ||
-      url.indexOf('chrome.google.com/webstore') >= 0
+      url.indexOf('chrome.google.com/webstore') >= 0 ||
+      url.indexOf('chromewebstore.google.com') >= 0 ||
+      url.indexOf('microsoftedge.microsoft.com/addons') >= 0
   );
 }
 
@@ -313,8 +330,36 @@ async function isExcluded(tab, options, tempWhitelist = null) {
     return true;
   }
   else {
+    const groupRule = await getGroupRule(tab, options[storage.GROUP_RULES]);
+    if (groupRule && groupRule.time === 0) {
+      return true; // Whitelisted group
+    }
     return false;
   }
+}
+
+async function getGroupRule(tab, groupRules) {
+  if (!tab.groupId || tab.groupId <= 0) return null;
+  if (!groupRules) return null;
+
+  try {
+    const group = await chrome.tabGroups.get(tab.groupId);
+    if (!group || !group.title) return null;
+
+    const rules = groupRules.split(/[\s\n]+/);
+    for (const rule of rules) {
+      const [name, timeStr] = rule.split(':');
+      if (name.toLowerCase() === group.title.toLowerCase()) {
+        return {
+          name: name,
+          time: timeStr !== undefined ? parseFloat(timeStr) : 0 // 0 means whitelist
+        };
+      }
+    }
+  } catch (e) {
+    // tabGroups permission might not be granted
+  }
+  return null;
 }
 
 async function getTemporaryWhitelist() {
@@ -463,7 +508,17 @@ function clearTabTimer(tabId) {
  */
 function resetTabTimer(tab) {
 
-  storage.getOption(storage.DISCARD_TIME, function (discardTime) {
+  storage.getOptions(async function (options) {
+    let discardTime = options[storage.DISCARD_TIME];
+    const groupRule = await getGroupRule(tab, options[storage.GROUP_RULES]);
+
+    if (groupRule && groupRule.time !== undefined) {
+      if (groupRule.time === 0) {
+        discardTime = '0'; // Never discard
+      } else {
+        discardTime = groupRule.time.toString();
+      }
+    }
 
     if (discardTime === '0') {
       log('Clearing timer for tab: ' + tab.id);
@@ -491,7 +546,10 @@ function getSuspendURL() {
 function isSuspended(tab) {
   const url = getTabUrl(tab);
   // log('isSuspended', url)
-  return Boolean(url.match(new RegExp(getSuspendURL(), 'i')));
+  return Boolean(
+    url.match(new RegExp(getSuspendURL(), 'i')) ||
+    (url.startsWith('chrome-extension://') && url.match(/\/(suspend(ed)?|park).html/i))
+  );
 }
 
 /**
@@ -521,9 +579,18 @@ function discardOrSuspendTab(tab, fSuspend = null) {
     chrome.tabs.discard(tab.id, (discardedTab) => {
       if (chrome.runtime.lastError) {
         log(chrome.runtime.lastError.message);
+      } else {
+        updateMemorySavings();
       }
     });
   }
+}
+
+function updateMemorySavings() {
+  const AVG_TAB_MEMORY_MB = 50; // A conservative estimate
+  storage.getOption(storage.TOTAL_MEMORY_SAVED, (total) => {
+    storage.setOption(storage.TOTAL_MEMORY_SAVED, (total || 0) + AVG_TAB_MEMORY_MB);
+  });
 }
 
 function whitelistHighlightedTab() {
@@ -881,9 +948,22 @@ function processActiveTabStatus(tab, callback) {
     } else if (options[storage.IGNORE_AUDIO] && tab.audible) {
       status = 'audible';
 
-    //check never discard
-    } else if (options[storage.DISCARD_TIME] === "0") {
-      status = 'never';
+    //check group rules
+    } else {
+      const groupRule = await getGroupRule(tab, options[storage.GROUP_RULES]);
+      if (groupRule) {
+        if (groupRule.time === 0) {
+          status = 'whitelisted';
+        } else {
+          // Custom timer active, but we still show it as 'normal' or maybe a new status
+          status = 'normal';
+        }
+      }
+
+      if (status === 'normal' && options[storage.DISCARD_TIME] === "0" && !(groupRule && groupRule.time > 0)) {
+        status = 'never';
+      }
+    }
 
     //check running on battery
     } else if (options[storage.BATTERY_CHECK] && chargingMode) {
@@ -980,6 +1060,25 @@ function messageRequestListener(request, sender, sendResponse) {
 
   case 'undoTempWhitelist':
     undoTemporarilyWhitelistHighlightedTab();
+    break;
+
+  case 'rescueTabs':
+    log('rescueTabs');
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach((tab) => {
+        const urlStr = getTabUrl(tab);
+        if (urlStr.startsWith('chrome-extension://') &&
+            urlStr.indexOf(chrome.runtime.id) === -1 &&
+            urlStr.match(/\/(suspend(ed)?|park).html/i)) {
+
+          const url = new URL(urlStr);
+          url.host = chrome.runtime.id;
+          url.pathname = '/html/suspended.html';
+          chrome.tabs.update(tab.id, { url: url.href });
+        }
+      });
+      sendResponse();
+    });
     break;
 
   case 'whitelist':

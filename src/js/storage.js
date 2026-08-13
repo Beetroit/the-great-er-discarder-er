@@ -23,6 +23,9 @@ export const storage = (function () {
     SUSPEND_RESTORE_CLICK   : 'suspendRestoreClickAnywhere',
     SUSPEND_RESTORE_RELOAD  : 'suspendRestoreReload',
     SUSPEND_FAVICON         : 'suspendFavicon',
+    GROUP_RULES             : 'groupRules',
+    TOTAL_MEMORY_SAVED      : 'totalMemorySaved',
+    SUSPEND_ON_COLLAPSE     : 'suspendOnCollapse',
 
     getOption               : getOption,
     getOptions              : getOptions,
@@ -48,6 +51,9 @@ export const storage = (function () {
     defaults[self.SUSPEND_RESTORE_CLICK]  = true;
     defaults[self.SUSPEND_RESTORE_RELOAD] = false;
     defaults[self.SUSPEND_FAVICON]        = 'dim';
+    defaults[self.GROUP_RULES]            = '';
+    defaults[self.TOTAL_MEMORY_SAVED]     = 0;
+    defaults[self.SUSPEND_ON_COLLAPSE]    = false;
     return defaults;
   }
 

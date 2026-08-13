@@ -143,6 +143,28 @@
 
   document.addEventListener('DOMContentLoaded', function () {
 
+    const rescueBtn = document.getElementById('rescueBtn');
+    if (rescueBtn) {
+      rescueBtn.onclick = () => {
+        chrome.runtime.sendMessage({ action: 'rescueTabs' }, () => {
+          window.close();
+        });
+      };
+    }
+
+    chrome.tabs.query({}, (tabs) => {
+      const blockedTabs = tabs.filter(t => {
+        const url = t.url || t.pendingUrl || '';
+        return url.startsWith('chrome-extension://') &&
+               url.indexOf(chrome.runtime.id) === -1 &&
+               url.match(/\/(suspend(ed)?|park).html/i);
+      });
+      if (blockedTabs.length > 0) {
+        setVisibility('rescueGroup', true);
+        setInnerHTML('rescueCount', blockedTabs.length.toString());
+      }
+    });
+
     addClickListener('discardOne');
     addClickListener('suspendOne');
     addClickListener('discardAll');
@@ -195,6 +217,9 @@
         });
 
         setTimeout(() => {
+
+          setInnerHTML('totalMemory', `${options.totalMemorySaved > 1024 ? (options.totalMemorySaved / 1024).toFixed(1) + ' GB' : options.totalMemorySaved + ' MB'}`);
+
           chrome.runtime.sendMessage({ action: 'requestDiscardStats' }, function (stats) {
             // console.log('requestDiscardStats', stats);
             const out = [];
